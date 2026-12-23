@@ -1,0 +1,54 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Giai nen file zip trong repo (neu co)
+        run: |
+          mkdir -p unzipped
+          i=0
+          find . -name "*.zip" -not -path "./.git/*" -not -path "./unzipped/*" -print0 | while IFS= read -r -d '' z; do
+            i=$((i+1))
+            echo "Giai nen: $z"
+            unzip -oq "$z" -d "unzipped/zip$i"
+          done
+          echo "Sau khi giai nen:"
+          find unzipped -maxdepth 3 | head -n 40
+
+      - name: Build debug APK
+        run: |
+          FILE=$(grep -rl 'rootProject.name = "InputViewer"' --include=settings.gradle.kts . 2>/dev/null | head -n 1)
+          if [ -z "$FILE" ]; then
+            FILE=$(find . -name settings.gradle.kts -not -path "./.git/*" | head -n 1)
+          fi
+          if [ -z "$FILE" ]; then
+            echo "KHONG TIM THAY settings.gradle.kts. Cac file hien co:"
+            find . -maxdepth 4 -not -path "./.git/*" | head -n 80
+            exit 1
+          fi
+          DIR=$(dirname "$FILE")
+          echo "Thu muc project: $DIR"
+          cd "$DIR"
+          gradle assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InputViewer-debug
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
